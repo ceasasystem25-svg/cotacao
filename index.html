@@ -15,11 +15,13 @@
             color: #333;
             font-size: 22px;
             text-align: center;
+            margin-bottom: 5px;
         }
         p {
             text-align: center;
             color: #666;
             font-size: 14px;
+            margin-top: 0;
         }
         .container {
             background-color: #fff;
@@ -45,32 +47,29 @@
         }
         input[type="number"] { 
             width: 100%; 
-            padding: 12px; /* Área de toque maior para os dedos */
+            padding: 12px; 
             box-sizing: border-box; 
             border: 1px solid #ccc;
             border-radius: 6px;
-            font-size: 16px; /* Evita que o iPhone dê zoom automático ao focar no campo */
+            font-size: 16px; 
         }
         .loading { 
             text-align: center;
             font-style: italic; 
             color: #666; 
-            margin-top: 15px;
+            margin-top: 30px;
+            font-size: 16px;
         }
         .error {
             color: red;
             font-weight: bold;
             text-align: center;
+            margin-top: 30px;
         }
 
-        /* =========================================
-           ADAPTAÇÃO PARA CELULARES (RESPONSIVIDADE)
-           ========================================= */
+        /* Responsividade Celular */
         @media screen and (max-width: 600px) {
-            table {
-                border: 0;
-            }
-            /* Esconde o cabeçalho original da tabela */
+            table { border: 0; }
             table thead {
                 border: none;
                 clip: rect(0 0 0 0);
@@ -81,7 +80,6 @@
                 position: absolute;
                 width: 1px;
             }
-            /* Transforma cada linha (tr) em um "cartão" */
             table tr {
                 border: 1px solid #ddd;
                 border-radius: 8px;
@@ -90,7 +88,6 @@
                 box-shadow: 0 2px 4px rgba(0,0,0,0.05);
                 background-color: #fafafa;
             }
-            /* Ajusta as células (td) */
             table td {
                 border-bottom: 1px solid #eee;
                 display: block;
@@ -104,7 +101,6 @@
                 background-color: #fff;
                 border-radius: 0 0 8px 8px;
             }
-            /* Adiciona os "rótulos" antes dos dados no celular */
             table td::before {
                 content: attr(data-label);
                 float: left;
@@ -114,7 +110,6 @@
                 font-size: 12px;
                 margin-top: 2px;
             }
-            /* Ajusta o campo de input no mobile */
             input[type="number"] {
                 margin-top: 8px;
                 text-align: left;
@@ -125,9 +120,9 @@
 <body>
     <div class="container">
         <h1>Preços de Custo</h1>
-        <p>Preencha os valores abaixo.</p>
+        <p>Dados atualizados em tempo real da planilha</p>
         
-        <div id="status" class="loading">Carregando dados da planilha...</div>
+        <div id="status" class="loading">Buscando produtos na planilha...</div>
         
         <table id="tabelaProdutos" style="display: none;">
             <thead>
@@ -144,36 +139,51 @@
 
     <script>
         const sheetId = '1cl89xjWPjxyULh4Jw5XZc89uO057pDPaivUKSCiy-xM';
+        // Link especial gviz que não sofre bloqueio de CORS nos navegadores
         const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv`;
 
         async function carregarDados() {
             try {
                 const response = await fetch(csvUrl);
-                if (!response.ok) throw new Error('Falha na requisição.');
+                if (!response.ok) throw new Error('Erro na resposta do servidor.');
                 
-                const csvText = await response.text();
-                processarCSV(csvText);
+                const text = await response.text();
+                
+                // Se o Google tentar redirecionar para a página de login, a planilha está privada
+                if (text.toLowerCase().includes('<!doctype html>')) {
+                    throw new Error('Planilha bloqueada por privacidade.');
+                }
+                
+                processarDados(text);
             } catch (error) {
-                const statusDiv = document.getElementById('status');
-                statusDiv.innerText = 'Erro ao carregar a planilha. Verifique o compartilhamento do link.';
-                statusDiv.className = 'error';
+                document.getElementById('status').innerHTML = 
+                    `Erro ao carregar os dados.<br><br><span style="font-size:14px; font-weight:normal; color:#333;">Certifique-se de que a planilha está configurada como:<br><b>"Qualquer pessoa com o link"</b></span>`;
+                document.getElementById('status').className = 'error';
+                console.error(error);
             }
         }
 
-        function processarCSV(csv) {
+        function processarDados(csv) {
             const linhas = csv.split('\n');
             const corpoTabela = document.getElementById('corpoTabela');
             let html = '';
             
             for (let i = 1; i < linhas.length; i++) {
-                if (linhas[i].trim() === '') continue; 
+                let linha = linhas[i].trim();
+                if (linha === '') continue;
                 
-                const colunas = linhas[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
+                // Limpa as aspas no início e no fim da linha inteira
+                linha = linha.replace(/(^"|"$)/g, '');
                 
-                const codigo = colunas[0] ? colunas[0].replace(/(^"|"$)/g, '') : '-';
-                const produto = colunas[1] ? colunas[1].replace(/(^"|"$)/g, '') : '-';
+                // O padrão gviz separa os itens com ","
+                const colunas = linha.split('","');
+                
+                const codigo = colunas[0] ? colunas[0].trim() : '-';
+                const produto = colunas[1] ? colunas[1].trim() : '-';
 
-                // Repare na tag 'data-label', ela é usada pelo CSS no celular para mostrar o nome da coluna
+                // Evita colocar a palavra "Código" da sua primeira linha na lista
+                if (codigo.toLowerCase() === 'código' || codigo.toLowerCase() === 'codigo') continue;
+
                 html += `
                     <tr>
                         <td data-label="Código">${codigo}</td>
